@@ -157,13 +157,6 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         try? await Task.sleep(seconds: 0.2)
 
         let location = pendingLocation
-        // A position inside the resource is a fraction of its scroll width.
-        // Fonts, images and the app's own styles can still be widening the
-        // resource after that delay, and a position applied too early lands
-        // pages before the one asked for, often on the first.
-        if !location.location.isStart {
-            await waitForStableLayout()
-        }
         await go(to: location.location, animated: location.animated)
 
         // The rendering is sometimes very slow. So in case we don't show the first page of the resource, we add
@@ -223,30 +216,6 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         }
 
         return true
-    }
-
-    /// Waits until fonts have loaded and the scroll size has stopped
-    /// changing for three frames, bounded at 1.5 seconds. A web view that is
-    /// covered or off screen gets few animation frames, so each frame is
-    /// raced with a short timer.
-    private func waitForStableLayout() async {
-        _ = try? await webView.callAsyncJavaScript("""
-        const root = document.scrollingElement;
-        if (!root) return false;
-        const deadline = performance.now() + 1500;
-        const until = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]);
-        const frame = () => until(new Promise(resolve => requestAnimationFrame(resolve)), 50);
-        await until(document.fonts ? document.fonts.ready : Promise.resolve(), 1500);
-        let size = '', steady = 0;
-        while (performance.now() < deadline) {
-          await frame();
-          const current = root.scrollWidth + 'x' + root.scrollHeight;
-          steady = current === size ? steady + 1 : 0;
-          size = current;
-          if (steady >= 3) return true;
-        }
-        return false;
-        """, arguments: [:], in: nil, contentWorld: .page)
     }
 
     private struct PendingLocation {
