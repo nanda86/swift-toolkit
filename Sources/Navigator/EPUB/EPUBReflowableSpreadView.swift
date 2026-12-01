@@ -157,6 +157,13 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         try? await Task.sleep(seconds: 0.2)
 
         let location = pendingLocation
+        // A position inside the resource is a fraction of its scroll width.
+        // Fonts, images and the app's own styles can still be widening the
+        // resource after that delay, and a position applied too early lands
+        // pages before the one asked for, often on the first.
+        if !location.location.isStart {
+            await waitForStableLayout()
+        }
         await go(to: location.location, animated: location.animated)
 
         // The rendering is sometimes very slow. So in case we don't show the first page of the resource, we add
@@ -216,6 +223,28 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         }
 
         return true
+    }
+
+    /// Waits until fonts have loaded and the scroll size has stopped
+    /// changing for three frames, bounded at 1.5 seconds.
+    private func waitForStableLayout() async {
+        _ = try? await webView.callAsyncJavaScript("""
+        return await new Promise(resolve => {
+          const root = document.scrollingElement;
+          if (!root) return resolve(false);
+          const deadline = performance.now() + 1500;
+          setTimeout(() => resolve(false), 1700);
+          let size = '', steady = 0;
+          const tick = () => {
+            const current = root.scrollWidth + 'x' + root.scrollHeight;
+            steady = current === size ? steady + 1 : 0;
+            size = current;
+            if (steady >= 3 || performance.now() > deadline) return resolve(steady >= 3);
+            requestAnimationFrame(tick);
+          };
+          (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(tick));
+        });
+        """, arguments: [:], in: nil, contentWorld: .page)
     }
 
     private struct PendingLocation {
