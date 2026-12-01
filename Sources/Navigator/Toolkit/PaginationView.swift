@@ -214,6 +214,11 @@ final class PaginationView: UIView, Loggable {
 
         currentIndex = index
 
+        // Every page still worth loading is queued again below. An entry left
+        // over from an earlier index would wait behind a slow preload and be
+        // applied later, moving a page the reader has been turning since.
+        loadingIndexQueue.removeAll()
+
         // To make sure that the views the most likely to be visible are loaded first, we first load
         // the current one, then the next ones and to finish the previous ones.
         scheduleLoadPage(at: index, location: location)
@@ -242,7 +247,9 @@ final class PaginationView: UIView, Loggable {
     private var loadPagesTask: Task<Void, Never>?
 
     private func loadNextPage() async {
-        guard let (index, location) = loadingIndexQueue.popFirst() else {
+        // A replaced task resumes here once the page it was waiting for has
+        // loaded. The queue now belongs to the task that replaced it.
+        guard !Task.isCancelled, let (index, location) = loadingIndexQueue.popFirst() else {
             return
         }
 
