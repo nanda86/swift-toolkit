@@ -247,9 +247,7 @@ final class PaginationView: UIView, Loggable {
     private var loadPagesTask: Task<Void, Never>?
 
     private func loadNextPage() async {
-        // A replaced task resumes here once the page it was waiting for has
-        // loaded. The queue now belongs to the task that replaced it.
-        guard !Task.isCancelled, let (index, location) = loadingIndexQueue.popFirst() else {
+        guard let (index, location) = loadingIndexQueue.popFirst() else {
             return
         }
 
