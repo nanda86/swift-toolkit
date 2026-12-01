@@ -214,6 +214,11 @@ final class PaginationView: UIView, Loggable {
 
         currentIndex = index
 
+        // Every page still worth loading is queued again below. An entry left
+        // over from an earlier index would wait behind a slow preload and be
+        // applied later, moving a page the reader has been turning since.
+        loadingIndexQueue.removeAll()
+
         // To make sure that the views the most likely to be visible are loaded first, we first load
         // the current one, then the next ones and to finish the previous ones.
         scheduleLoadPage(at: index, location: location)
