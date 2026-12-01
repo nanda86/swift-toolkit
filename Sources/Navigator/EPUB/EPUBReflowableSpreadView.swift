@@ -226,24 +226,26 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
     }
 
     /// Waits until fonts have loaded and the scroll size has stopped
-    /// changing for three frames, bounded at 1.5 seconds.
+    /// changing for three frames, bounded at 1.5 seconds. A web view that is
+    /// covered or off screen gets few animation frames, so each frame is
+    /// raced with a short timer.
     private func waitForStableLayout() async {
         _ = try? await webView.callAsyncJavaScript("""
-        return await new Promise(resolve => {
-          const root = document.scrollingElement;
-          if (!root) return resolve(false);
-          const deadline = performance.now() + 1500;
-          setTimeout(() => resolve(false), 1700);
-          let size = '', steady = 0;
-          const tick = () => {
-            const current = root.scrollWidth + 'x' + root.scrollHeight;
-            steady = current === size ? steady + 1 : 0;
-            size = current;
-            if (steady >= 3 || performance.now() > deadline) return resolve(steady >= 3);
-            requestAnimationFrame(tick);
-          };
-          (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(tick));
-        });
+        const root = document.scrollingElement;
+        if (!root) return false;
+        const deadline = performance.now() + 1500;
+        const until = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]);
+        const frame = () => until(new Promise(resolve => requestAnimationFrame(resolve)), 50);
+        await until(document.fonts ? document.fonts.ready : Promise.resolve(), 1500);
+        let size = '', steady = 0;
+        while (performance.now() < deadline) {
+          await frame();
+          const current = root.scrollWidth + 'x' + root.scrollHeight;
+          steady = current === size ? steady + 1 : 0;
+          size = current;
+          if (steady >= 3) return true;
+        }
+        return false;
         """, arguments: [:], in: nil, contentWorld: .page)
     }
 
